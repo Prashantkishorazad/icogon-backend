@@ -6,94 +6,118 @@ const router = express.Router();
 
 const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
 
-// Register Route
+// ================= REGISTER =================
 router.post('/register', [
-    body('email').isEmail().normalizeEmail(),
-    body('password').isLength({ min: 8 }),
-    body('name').trim().notEmpty()
+    body('email').isEmail().withMessage('Valid email required').normalizeEmail(),
+    body('password').isLength({ min: 8 }).withMessage('Password must be at least 8 characters'),
+    body('name').trim().notEmpty().withMessage('Name is required')
 ], async (req, res) => {
+
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
-        return res.status(400).json({ errors: errors.array() });
+        return res.status(400).json({ 
+            message: 'Validation failed',
+            errors: errors.array()
+        });
     }
 
     try {
         const { name, email, password, company } = req.body;
 
-        // Check if user already exists
+        // 🔍 Check existing user
         let user = await User.findOne({ email });
         if (user) {
             return res.status(400).json({ message: 'User already exists' });
         }
 
-        // Create new user
+        // 🆕 Create user
         user = new User({
             name,
             email,
             password,
-            company
+            company: company || ''
         });
 
         await user.save();
 
-        // Create JWT Token
-        const token = jwt.sign({ userId: user._id, email: user.email }, JWT_SECRET, {
-            expiresIn: '7d'
-        });
+        // 🔐 JWT token
+        const token = jwt.sign(
+            { userId: user._id, email: user.email },
+            JWT_SECRET,
+            { expiresIn: '7d' }
+        );
 
         res.status(201).json({
             message: 'User registered successfully',
             token,
             user: user.toJSON()
         });
+
     } catch (error) {
-        console.error(error);
-        res.status(500).json({ message: 'Server error', error: error.message });
+        console.error("REGISTER ERROR:", error);
+
+        res.status(500).json({ 
+            message: 'Server error',
+            error: error.message
+        });
     }
 });
 
-// Login Route
+
+// ================= LOGIN =================
 router.post('/login', [
-    body('email').isEmail().normalizeEmail(),
-    body('password').notEmpty()
+    body('email').isEmail().withMessage('Valid email required').normalizeEmail(),
+    body('password').notEmpty().withMessage('Password required')
 ], async (req, res) => {
+
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
-        return res.status(400).json({ errors: errors.array() });
+        return res.status(400).json({ 
+            message: 'Validation failed',
+            errors: errors.array()
+        });
     }
 
     try {
         const { email, password } = req.body;
 
-        // Check if user exists
+        // 🔍 Check user
         const user = await User.findOne({ email });
         if (!user) {
             return res.status(401).json({ message: 'Invalid credentials' });
         }
 
-        // Compare passwords
+        // 🔐 Compare password
         const isMatch = await user.comparePassword(password);
         if (!isMatch) {
             return res.status(401).json({ message: 'Invalid credentials' });
         }
 
-        // Create JWT Token
-        const token = jwt.sign({ userId: user._id, email: user.email }, JWT_SECRET, {
-            expiresIn: '7d'
-        });
+        // 🎟️ Token
+        const token = jwt.sign(
+            { userId: user._id, email: user.email },
+            JWT_SECRET,
+            { expiresIn: '7d' }
+        );
 
         res.json({
             message: 'Login successful',
             token,
             user: user.toJSON()
         });
+
     } catch (error) {
-        console.error(error);
-        res.status(500).json({ message: 'Server error', error: error.message });
+        console.error("LOGIN ERROR:", error);
+
+        res.status(500).json({ 
+            message: 'Server error',
+            error: error.message
+        });
     }
 });
 
-// Verify Token Route
+
+// ================= VERIFY TOKEN =================
 router.post('/verify-token', (req, res) => {
     const token = req.headers.authorization?.split(' ')[1];
 
@@ -109,7 +133,8 @@ router.post('/verify-token', (req, res) => {
     }
 });
 
-// Logout Route (Frontend handles this by removing token)
+
+// ================= LOGOUT =================
 router.post('/logout', (req, res) => {
     res.json({ message: 'Logout successful' });
 });
